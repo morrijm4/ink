@@ -252,6 +252,43 @@ function SplashCanvas({ onDone }: { onDone: () => void }) {
   );
 }
 
+/** Droplet button with the splash; shared by plant rows and the lock screen. */
+function SplashDropletButton({
+  filled,
+  label,
+  splashKey,
+  onSplashDone,
+  onTap,
+  disabled,
+  className = "",
+}: {
+  filled: boolean;
+  label: string;
+  splashKey: number | undefined;
+  onSplashDone: () => void;
+  onTap: () => void;
+  disabled?: boolean;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={() => {
+        hapticTick();
+        onTap();
+      }}
+      disabled={disabled}
+      className={`relative flex h-16 w-14 shrink-0 items-center justify-center transition-opacity ${className}`}
+    >
+      <Droplet filled={filled} />
+      {splashKey !== undefined && splashKey > 0 && (
+        <SplashCanvas key={splashKey} onDone={onSplashDone} />
+      )}
+    </button>
+  );
+}
+
 function Sheet({
   title,
   onClose,
@@ -542,27 +579,18 @@ function PlantsApp() {
                   )}
                 </span>
               </button>
-              <button
-                type="button"
-                aria-label={`Water ${plant.name} now`}
-                onClick={() => {
-                  hapticTick();
+              <SplashDropletButton
+                filled={days === 0}
+                label={`Water ${plant.name} now`}
+                splashKey={splashing.get(plant.id)}
+                onSplashDone={() => endSplash(plant.id)}
+                onTap={() => {
                   startSplash(plant.id);
                   water.mutate(plant);
                 }}
                 disabled={water.isPending}
-                className={`relative flex h-16 w-14 shrink-0 items-center justify-center transition-opacity ${
-                  days === 0 ? "opacity-100" : "opacity-80"
-                }`}
-              >
-                <Droplet filled={days === 0} />
-                {splashing.has(plant.id) && (
-                  <SplashCanvas
-                    key={splashing.get(plant.id)}
-                    onDone={() => endSplash(plant.id)}
-                  />
-                )}
-              </button>
+                className={days === 0 ? "opacity-100" : "opacity-80"}
+              />
             </li>
           ))}
         </ul>
@@ -1065,6 +1093,12 @@ function Login() {
   const queryClient = useQueryClient();
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [splash, setSplash] = useState(0);
+  // Play the splash once on arrival; tapping the droplet replays it.
+  useEffect(() => {
+    const id = window.setTimeout(() => setSplash(1), 350);
+    return () => window.clearTimeout(id);
+  }, []);
 
   const login = useMutation({
     mutationFn: () => api.login(password),
@@ -1081,7 +1115,14 @@ function Login() {
       <main className="mx-auto w-full max-w-2xl px-6 pt-24 pb-16">
         <div className="flex items-center justify-between">
           <p className="text-[11px] font-medium tracking-[0.18em] uppercase">Ink</p>
-          <Droplet filled={false} />
+          <SplashDropletButton
+            filled={false}
+            label="Play droplet animation"
+            splashKey={splash}
+            onSplashDone={() => setSplash(0)}
+            onTap={() => setSplash((n) => n + 1)}
+            className="-mr-3"
+          />
         </div>
         <form
           onSubmit={(e) => {
