@@ -37,11 +37,18 @@ export function getDb(): Db {
  * final schema so a fresh Turso database (or a fresh local file) works
  * without a separate migration step. If data/app.sql was loaded into the
  * database, these statements are no-ops.
+ *
+ * A fresh database starts empty on purpose: the app never seeds itself.
+ * Restoring data is an explicit act — load data/app.sql or a backup dump
+ * (see README) — so an empty plant list always means the database really
+ * is empty, never a seeding state to second-guess.
  */
 export function ensureSchema(): Promise<void> {
   if (!schemaReady) {
     getDb();
     schemaReady = (async () => {
+      // The DROP removes the meta table left over from the old
+      // seed-if-empty guard; it is a no-op once the table is gone.
       await client!.executeMultiple(`
         CREATE TABLE IF NOT EXISTS plants (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -56,54 +63,12 @@ export function ensureSchema(): Promise<void> {
           note TEXT,
           created_at INTEGER NOT NULL
         );
-        CREATE TABLE IF NOT EXISTS meta (
-          key TEXT PRIMARY KEY,
-          value TEXT NOT NULL
-        );
+        DROP TABLE IF EXISTS meta;
       `);
-      await seedOnce();
     })().catch((err) => {
       schemaReady = null;
       throw err;
     });
   }
   return schemaReady;
-}
-
-/**
- * One-time seed of the original six plants, guarded by a meta flag so it
- * runs exactly once per database: a fresh/empty Turso database gets the
- * plants back, but intentionally deleting every plant later stays deleted.
- * Timestamps match data/app.sql (the original Muse app records).
- */
-async function seedOnce(): Promise<void> {
-  const flag = await client!.execute(
-    "SELECT value FROM meta WHERE key = 'seeded_v1'",
-  );
-  if (flag.rows.length > 0) return;
-  const existing = await client!.execute("SELECT COUNT(*) AS n FROM plants");
-  if (Number(existing.rows[0]?.n ?? 0) === 0) {
-    const plants: Array<[string, number, number]> = [
-      // name, plant created_at, watered_at
-      ["Magnus", 1797736088476, 1797734792200],
-      ["Beavis", 1797736088579, 1797734925713],
-      ["Butthead", 1797736088618, 1797734962490],
-      ["Mango", 1797736088688, 1797734981193],
-      ["Mango jr", 1797736088772, 1797734977742],
-      ["Air plant", 1797736088806, 1797735016599],
-    ];
-    for (const [name, createdAt, wateredAt] of plants) {
-      const inserted = await client!.execute({
-        sql: "INSERT INTO plants (name, location, created_at) VALUES (?, NULL, ?)",
-        args: [name, createdAt],
-      });
-      await client!.execute({
-        sql: "INSERT INTO waterings (plant_id, watered_at, note, created_at) VALUES (?, ?, NULL, ?)",
-        args: [Number(inserted.lastInsertRowid), wateredAt, createdAt],
-      });
-    }
-  }
-  await client!.execute(
-    "INSERT OR IGNORE INTO meta (key, value) VALUES ('seeded_v1', '1')",
-  );
 }
