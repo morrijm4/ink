@@ -2,7 +2,7 @@
 // into client/public at build time, so no binary assets live in the repo.
 // The droplet outline matches the in-app Droplet component in App.tsx.
 import { deflateSync } from "node:zlib";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -69,8 +69,48 @@ function encodePng(width, height, rgb) {
   ]);
 }
 
-const BLACK = [17, 17, 17];
-const PAPER = [250, 250, 248];
+// Colors come from the palette in client/src/theme.css — the single
+// source of truth — so icons can never drift from the app.
+const themeCss = readFileSync(
+  resolve(dirname(fileURLToPath(import.meta.url)), "../client/src/theme.css"),
+  "utf8",
+);
+function paletteColor(name) {
+  const match = themeCss.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`));
+  if (!match) throw new Error(`--${name} not found in theme.css`);
+  return match[1].toLowerCase();
+}
+const inkHex = paletteColor("ink");
+const paperHex = paletteColor("paper");
+const hexToRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const BLACK = hexToRgb(inkHex);
+const PAPER = hexToRgb(paperHex);
+
+// Favicon SVGs and the web manifest derive from the same palette.
+const dropletSvg = (bg, stroke) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="${bg}"/><g transform="translate(512,512) scale(34) translate(-11,-14)"><path d="M11 1.5 C11 1.5 2 12.5 2 18.5 a9 8.5 0 0 0 18 0 C20 12.5 11 1.5 11 1.5 Z" fill="none" stroke="${stroke}" stroke-width="0.7" stroke-linejoin="round"/></g></svg>\n`;
+writeFileSync(resolve(outDir, "favicon-light.svg"), dropletSvg(paperHex, inkHex));
+writeFileSync(resolve(outDir, "favicon-dark.svg"), dropletSvg(inkHex, paperHex));
+writeFileSync(
+  resolve(outDir, "manifest.webmanifest"),
+  JSON.stringify(
+    {
+      name: "Ink",
+      short_name: "Ink",
+      description: "Plant watering tracker",
+      start_url: "/",
+      display: "standalone",
+      background_color: inkHex,
+      theme_color: inkHex,
+      icons: [
+        { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
+        { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
+      ],
+    },
+    null,
+    2,
+  ) + "\n",
+);
 
 // Render at 4x and box-downsample for antialiasing.
 function render(width, height, bg, fg, scaleFrac, cxFrac = 0.5) {

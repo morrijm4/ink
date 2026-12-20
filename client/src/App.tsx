@@ -132,8 +132,9 @@ function SplashCanvas({ onDone }: { onDone: () => void }) {
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     canvas.width = SIZE * dpr;
     canvas.height = SIZE * dpr;
-    const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const blue = dark ? "#38bdf8" : "#0284c7";
+    const blue = getComputedStyle(document.documentElement)
+      .getPropertyValue("--splash")
+      .trim();
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const duration = reduced ? 600 : SPLASH_MS;
     const drop = new Path2D(DROP_PATH);
@@ -304,7 +305,7 @@ function Sheet({
         type="button"
         aria-label="Close"
         onClick={onClose}
-        className="absolute inset-0 bg-black/35"
+        className="absolute inset-0 bg-[var(--overlay)]"
       />
       <div
         role="dialog"

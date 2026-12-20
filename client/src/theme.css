@@ -22,15 +22,30 @@
   --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
+/*
+ * Palette — the single source of truth for color.
+ * Only the four base colors below are literals; every other color in
+ * the app is derived from them with color-mix, and the build script
+ * (scripts/generate-icons.mjs) reads --paper/--ink from this file for
+ * the favicons, manifest, and share image. Change a base color here
+ * and everything follows.
+ */
 :root {
   color-scheme: light dark;
-  --bg: #fafaf8;
-  --surface: #ffffff;
-  --text: #111111;
-  --dim: #8a8a84;
-  --border: #e0e0da;
-  --accent: #111111;
-  --on-accent: #fafaf8;
+  --paper: #fafaf8;
+  --ink: #111111;
+  --blue: #0284c7;
+  --blue-bright: #38bdf8;
+
+  --bg: var(--paper);
+  --text: var(--ink);
+  --surface: color-mix(in srgb, var(--bg) 92%, var(--text));
+  --dim: color-mix(in srgb, var(--text) 55%, var(--bg));
+  --border: color-mix(in srgb, var(--text) 14%, var(--bg));
+  --accent: var(--text);
+  --on-accent: var(--bg);
+  --overlay: color-mix(in srgb, var(--ink) 35%, transparent);
+  --splash: var(--blue);
   --radius: 0px;
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface);
@@ -41,13 +56,9 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0e0e0e;
-    --surface: #161616;
-    --text: #f2f2ee;
-    --dim: #7c7c76;
-    --border: #2a2a28;
-    --accent: #f2f2ee;
-    --on-accent: #111111;
+    --bg: var(--ink);
+    --text: color-mix(in srgb, var(--paper) 94%, var(--ink));
+    --splash: var(--blue-bright);
   }
 }
 
