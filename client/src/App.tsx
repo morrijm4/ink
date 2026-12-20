@@ -1,14 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
-import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
-import type { Actions } from "../../server/src/actions";
-import { api, type ApiResponse } from "./api";
-
-const FIELDS = actionFields<typeof Actions>();
-
-type Plant = ApiResponse<typeof api, "listPlants">["plants"][number];
-type Watering = Plant["waterings"][number];
+import { api, type Plant, type Watering } from "./api";
 
 /* ---------- dates ---------- */
 
@@ -85,7 +77,7 @@ function Sheet({
       <div
         role="dialog"
         aria-label={title}
-        className="relative max-h-[94dvh] w-full max-w-xl overflow-y-auto overscroll-contain border-t-2 border-[var(--text)] bg-[var(--bg)] px-6 pt-4 pb-[180px] sm:pb-8 text-[var(--text)] sm:border-2"
+        className="relative max-h-[94dvh] w-full max-w-xl overflow-y-auto overscroll-contain border-t-2 border-[var(--text)] bg-[var(--bg)] px-6 pt-4 pb-8 text-[var(--text)] sm:border-2"
       >
         <div className="mb-4 flex items-start justify-between gap-4">
           <h2 className="text-2xl font-medium tracking-tight">{title}</h2>
@@ -122,10 +114,14 @@ function ErrorLine({ text }: { text: string }) {
 
 /* ---------- app ---------- */
 
-export function App() {
+function PlantsApp() {
   const queryClient = useQueryClient();
-  const query = useQuery({ queryKey: ["plants"], queryFn: () => api.listPlants({}) });
+  const query = useQuery({ queryKey: ["plants"], queryFn: () => api.listPlants() });
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["plants"] });
+  const lock = useMutation({
+    mutationFn: () => api.logout(),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["session"] }),
+  });
 
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -174,21 +170,30 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
-      <SafeAreaTopScrim backgroundColor="var(--bg)" />
 
-      <main className="mx-auto w-full max-w-2xl px-6 pt-4 pb-[200px] sm:pb-16">
+      <main className="mx-auto w-full max-w-2xl px-6 pt-4 pb-16">
         <div className="flex items-center justify-between">
           <p className="text-[11px] font-medium tracking-[0.18em] uppercase">
             {headFmt.format(now)}
           </p>
-          <button
-            type="button"
-            aria-label="Add plant"
-            onClick={() => setAdding(true)}
-            className="-mr-3 flex h-12 w-12 items-center justify-center text-3xl font-light leading-none"
-          >
-            +
-          </button>
+          <span className="flex items-center">
+            <button
+              type="button"
+              onClick={() => lock.mutate()}
+              disabled={lock.isPending}
+              className="px-2 py-2 text-[11px] font-medium tracking-[0.18em] text-[var(--dim)] uppercase"
+            >
+              Lock
+            </button>
+            <button
+              type="button"
+              aria-label="Add plant"
+              onClick={() => setAdding(true)}
+              className="-mr-3 flex h-12 w-12 items-center justify-center text-3xl font-light leading-none"
+            >
+              +
+            </button>
+          </span>
         </div>
 
         <div className="mt-6 flex items-baseline border-b-2 border-[var(--text)] pb-2">
@@ -270,7 +275,7 @@ export function App() {
       </main>
 
       {undo && (
-        <div className="fixed inset-x-0 bottom-[180px] z-30 sm:bottom-6 flex justify-center px-6">
+        <div className="fixed inset-x-0 bottom-6 z-30 flex justify-center px-6">
           <div className="flex w-full max-w-2xl items-center justify-between bg-[var(--accent)] py-1 pr-2 pl-5 text-[var(--on-accent)]">
             <p className="truncate text-sm font-medium">
               {undo.name} <span className="opacity-60">· watered</span>
@@ -357,7 +362,6 @@ function AddPlant({ onClose, onDone }: { onClose: () => void; onDone: () => void
             Name
           </label>
           <input
-            {...FIELDS.addPlant.name}
             id="plant-name"
             aria-label="Name"
             value={name}
@@ -371,7 +375,6 @@ function AddPlant({ onClose, onDone }: { onClose: () => void; onDone: () => void
             Location
           </label>
           <input
-            {...FIELDS.addPlant.location}
             id="plant-location"
             aria-label="Location"
             value={location}
@@ -588,7 +591,6 @@ function EditPlant({
           Name
         </label>
         <input
-          {...FIELDS.updatePlant.name}
           id="edit-name"
           aria-label="Name"
           value={name}
@@ -601,7 +603,6 @@ function EditPlant({
           Location
         </label>
         <input
-          {...FIELDS.updatePlant.location}
           id="edit-location"
           aria-label="Location"
           value={location}
@@ -717,7 +718,6 @@ function EntryForm({
           Note
         </label>
         <input
-          {...FIELDS.addWatering.note}
           id="entry-note"
           aria-label="Note"
           value={note}
@@ -763,4 +763,80 @@ function EntryForm({
       </div>
     </form>
   );
+}
+
+/* ---------- login ---------- */
+
+function Login() {
+  const queryClient = useQueryClient();
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+
+  const login = useMutation({
+    mutationFn: () => api.login(password),
+    onSuccess: () => {
+      setPassword("");
+      queryClient.invalidateQueries({ queryKey: ["session"] });
+      queryClient.invalidateQueries({ queryKey: ["plants"] });
+    },
+    onError: () => setError("Couldn't sign in."),
+  });
+
+  return (
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+      <main className="mx-auto w-full max-w-2xl px-6 pt-24 pb-16">
+        <div className="flex items-center justify-between">
+          <p className="text-[11px] font-medium tracking-[0.18em] uppercase">Ink</p>
+          <Droplet filled={false} />
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!password) return;
+            setError("");
+            login.mutate();
+          }}
+          className="mt-16 space-y-5"
+        >
+          <div>
+            <label htmlFor="password" className={labelCls}>
+              Password
+            </label>
+            <input
+              id="password"
+              aria-label="Password"
+              type="password"
+              autoComplete="current-password"
+              autoFocus
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <button type="submit" disabled={login.isPending || !password} className={primaryCls}>
+              Enter
+            </button>
+            <ErrorLine text={error} />
+          </div>
+        </form>
+      </main>
+    </div>
+  );
+}
+
+export function App() {
+  const session = useQuery({ queryKey: ["session"], queryFn: () => api.session() });
+
+  if (session.isPending) {
+    return (
+      <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+        <main className="mx-auto w-full max-w-2xl px-6 pt-24">
+          <p className="text-sm text-[var(--dim)]">…</p>
+        </main>
+      </div>
+    );
+  }
+  if (!session.data?.authenticated) return <Login />;
+  return <PlantsApp />;
 }
