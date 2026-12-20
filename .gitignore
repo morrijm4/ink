@@ -12,3 +12,4 @@ local.db-wal
 local.db-shm
 *.db-wal
 *.db-shm
+client/public/*.png
