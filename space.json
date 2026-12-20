@@ -1,8 +1,0 @@
-{
-  "description": "A minimal plant watering app prototype for recording when plants were watered.",
-  "entry": "client/dist/index.html",
-  "name": "Plant Watering — Ink",
-  "platformVersion": 33,
-  "runtime": "typescript",
-  "slug": "plant-watering-ink"
-}
