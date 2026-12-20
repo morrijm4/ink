@@ -82,6 +82,36 @@ function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
   };
 }
 const easeOut = cubicBezier(0.22, 1, 0.36, 1);
+/* ---------- haptics ----------
+ * Android: navigator.vibrate. iOS Safari has no vibrate API, but toggling
+ * a switch-styled checkbox produces a system haptic tick (iOS 17.4+);
+ * unofficial and may stop working, so failures are silent. */
+let hapticSwitch: HTMLInputElement | null = null;
+function hapticTick() {
+  try {
+    if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+      navigator.vibrate(15);
+      // Second buzz as the splash bursts (~42% through).
+      window.setTimeout(() => navigator.vibrate(25), SPLASH_MS * 0.42);
+      return;
+    }
+    if (!hapticSwitch) {
+      const label = document.createElement("label");
+      label.setAttribute("aria-hidden", "true");
+      label.style.cssText =
+        "position:fixed;opacity:0;pointer-events:none;width:0;height:0;overflow:hidden";
+      hapticSwitch = document.createElement("input");
+      hapticSwitch.type = "checkbox";
+      hapticSwitch.setAttribute("switch", "");
+      label.appendChild(hapticSwitch);
+      document.body.appendChild(label);
+    }
+    hapticSwitch.click();
+  } catch {
+    // No haptics available; watering proceeds as normal.
+  }
+}
+
 const easeInOut = cubicBezier(0.65, 0, 0.35, 1);
 
 function SplashCanvas({ onDone }: { onDone: () => void }) {
@@ -512,6 +542,7 @@ function PlantsApp() {
                 type="button"
                 aria-label={`Water ${plant.name} now`}
                 onClick={() => {
+                  hapticTick();
                   startSplash(plant.id);
                   water.mutate(plant);
                 }}
