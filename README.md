@@ -47,9 +47,8 @@ and a Drizzle SQLite connection, swap `client/src/api.ts` for plain `fetch`
 calls, and bundle the client with Vite or Bun. The migrations in `drizzle/`
 create the schema from scratch.
 
-The live database is included under `data/`: `app.db` is the SQLite file
-itself, and `app.sql` is a text dump of the same contents (schema plus rows),
-so the data can be restored with `sqlite3 app.db < app.sql` anywhere the
-binary doesn't travel well. It holds six plants and their watering records —
-nothing else. Delete both files if you'd rather start empty; the migrations
+The live database is included under `data/` as `app.sql`, a text dump of its
+contents (schema plus rows), so the SQLite file can be recreated anywhere
+with `sqlite3 app.db < app.sql`. It holds six plants and their watering
+records — nothing else. Delete it if you'd rather start empty; the migrations
 recreate the schema.
