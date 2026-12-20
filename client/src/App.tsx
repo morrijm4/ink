@@ -57,6 +57,167 @@ function Droplet({ filled }: { filled: boolean }) {
   );
 }
 
+
+/* ---------- blue splash ----------
+ * Drawn entirely on one canvas: CSS-animation layers ghost/replay on
+ * iOS Safari after list reorders, a canvas has no timeline to resurrect.
+ * The droplet itself fills with blue water (wave surface, jelly squash),
+ * the whole drop goes blue (no ink outline), then droplets arc out with
+ * two ripples, and the blue fades to reveal the filled ink droplet. */
+
+const DROP_PATH = "M11 1.5 C11 1.5 2 12.5 2 18.5 a9 8.5 0 0 0 18 0 C20 12.5 11 1.5 11 1.5 Z";
+const SPLASH_MS = 1050;
+
+function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
+  return (x: number) => {
+    // Solve for t given x (Newton), then return y.
+    let t = x;
+    for (let i = 0; i < 5; i++) {
+      const cx = 3 * (1 - t) ** 2 * t * x1 + 3 * (1 - t) * t ** 2 * x2 + t ** 3;
+      const dx = 3 * (1 - t) ** 2 * x1 + 6 * (1 - t) * t * (x2 - x1) + 3 * t ** 2 * (1 - x2);
+      if (dx === 0) break;
+      t -= (cx - x) / dx;
+    }
+    return 3 * (1 - t) ** 2 * t * y1 + 3 * (1 - t) * t ** 2 * y2 + t ** 3;
+  };
+}
+const easeOut = cubicBezier(0.22, 1, 0.36, 1);
+const easeInOut = cubicBezier(0.65, 0, 0.35, 1);
+
+function SplashCanvas({ onDone }: { onDone: () => void }) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const SIZE = 160;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    canvas.width = SIZE * dpr;
+    canvas.height = SIZE * dpr;
+    const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const blue = dark ? "#38bdf8" : "#0284c7";
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const duration = reduced ? 600 : SPLASH_MS;
+    const drop = new Path2D(DROP_PATH);
+    // 10 burst droplets: angle (deg from vertical), speed, radius.
+    const burst = [
+      [-70, 52, 2.6], [-48, 66, 3.2], [-28, 76, 2.4], [-10, 84, 3.4],
+      [8, 80, 2.6], [26, 74, 3.2], [46, 64, 2.4], [68, 50, 2.8],
+      [-88, 38, 2.2], [88, 38, 2.2],
+    ] as const;
+    let raf = 0;
+    const start = performance.now();
+
+    const frame = (nowMs: number) => {
+      const t = Math.min(1, (nowMs - start) / duration);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, SIZE, SIZE);
+      const cx = SIZE / 2;
+      const cy = SIZE / 2;
+      // Droplet geometry: 22x28 box centered on the button's droplet.
+      const dw = 22;
+      const dh = 28;
+
+      if (reduced) {
+        // Calm blue fade in place.
+        const a = Math.sin(Math.PI * easeInOut(t));
+        ctx.save();
+        ctx.translate(cx - dw / 2, cy - dh / 2);
+        ctx.globalAlpha = a;
+        ctx.fillStyle = blue;
+        ctx.strokeStyle = blue;
+        ctx.lineWidth = 1.6;
+        ctx.fill(drop);
+        ctx.stroke(drop);
+        ctx.restore();
+      } else {
+        const fade = t < 0.72 ? 1 : 1 - easeInOut((t - 0.72) / 0.28);
+        // Jelly squash/stretch, damped, anchored at the droplet base.
+        const jelly = Math.sin(t * Math.PI * 5) * 0.14 * Math.exp(-t * 4.5);
+        const sx = 1 + jelly;
+        const sy = 1 - jelly;
+        ctx.save();
+        ctx.translate(cx, cy + dh / 2);
+        ctx.scale(sx, sy);
+        ctx.translate(-dw / 2, -dh);
+        // Rising water, clipped to the droplet shape, sloshing surface.
+        const fillT = easeOut(Math.min(1, t / 0.45));
+        const level = dh - fillT * (dh + 4) + 2; // y of surface, local coords
+        ctx.save();
+        ctx.clip(drop);
+        ctx.globalAlpha = fade;
+        ctx.fillStyle = blue;
+        ctx.beginPath();
+        ctx.moveTo(-2, dh + 2);
+        for (let x = -2; x <= dw + 2; x += 2) {
+          const wave = Math.sin(x * 0.55 + t * 26) * 1.6 * (1 - fillT * 0.6);
+          ctx.lineTo(x, level + wave);
+        }
+        ctx.lineTo(dw + 2, dh + 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        // Whole drop blue: outline turns blue as the water rises.
+        ctx.globalAlpha = fade * Math.min(1, t / 0.12);
+        ctx.strokeStyle = blue;
+        ctx.lineWidth = 1.6;
+        ctx.stroke(drop);
+        ctx.restore();
+
+        // Burst droplets + ripples once full.
+        if (t > 0.42) {
+          const bt = (t - 0.42) / 0.58; // 0..1 burst progress
+          const originY = cy - dh / 2 + 4;
+          for (const [deg, speed, r] of burst) {
+            const rad = (deg * Math.PI) / 180;
+            const travel = easeOut(Math.min(1, bt * 1.15));
+            const x = cx + Math.sin(rad) * speed * travel;
+            const y =
+              originY - Math.cos(rad) * speed * 0.72 * travel + 58 * bt * bt;
+            ctx.globalAlpha = fade * (1 - bt * 0.55);
+            ctx.fillStyle = blue;
+            ctx.beginPath();
+            ctx.arc(x, y, r * (1 - bt * 0.35), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          for (let i = 0; i < 2; i++) {
+            const rt = bt - i * 0.18;
+            if (rt <= 0) continue;
+            const e = easeOut(Math.min(1, rt));
+            ctx.globalAlpha = fade * 0.55 * (1 - e);
+            ctx.strokeStyle = blue;
+            ctx.lineWidth = 1 + e * 2.4; // ring thickens as it expands
+            ctx.beginPath();
+            ctx.arc(cx, cy, 12 + e * 46, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      if (t < 1) {
+        raf = requestAnimationFrame(frame);
+      } else {
+        doneRef.current();
+      }
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  return (
+    <canvas
+      ref={ref}
+      aria-hidden="true"
+      className="pointer-events-none absolute top-1/2 left-1/2 z-10 h-[160px] w-[160px] max-w-none -translate-x-1/2 -translate-y-1/2"
+    />
+  );
+}
+
 function Sheet({
   title,
   onClose,
@@ -130,20 +291,102 @@ function PlantsApp() {
   }, []);
 
   const [adding, setAdding] = useState(false);
+  // Active splashes by plant id (value = splash instance, so each plays once).
+  const [splashing, setSplashing] = useState<Map<number, number>>(new Map());
+  const splashSeq = useRef(0);
+  // List order frozen while any splash plays; released when the last settles.
+  const frozenOrder = useRef<number[] | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
   const [undo, setUndo] = useState<{ wateringId: number; name: string } | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const plants = useMemo(() => {
+    const rows = (query.data?.plants ?? []).map((p) => {
+      const last = p.waterings[0] ?? null;
+      return { plant: p, last, days: last ? daysSince(last.wateredAt, now) : null };
+    });
+    if (frozenOrder.current) {
+      const order = frozenOrder.current;
+      rows.sort((a, b) => {
+        const ai = order.indexOf(a.plant.id);
+        const bi = order.indexOf(b.plant.id);
+        return (ai === -1 ? order.length : ai) - (bi === -1 ? order.length : bi);
+      });
+      return rows;
+    }
+    rows.sort((a, b) => {
+      if (!a.last && !b.last) return a.plant.name.localeCompare(b.plant.name);
+      if (!a.last) return -1;
+      if (!b.last) return 1;
+      return a.last.wateredAt.localeCompare(b.last.wateredAt);
+    });
+    return rows;
+  }, [query.data, now, splashing]);
+
   const water = useMutation({
     mutationFn: (plant: Plant) => api.waterNow({ plantId: plant.id }),
+    onMutate: async (plant) => {
+      // Optimistic: droplet reads as filled immediately, no flicker back
+      // to an outline while the save/refetch lands.
+      await queryClient.cancelQueries({ queryKey: ["plants"] });
+      const prev = queryClient.getQueryData<{ plants: Plant[] }>(["plants"]);
+      if (prev) {
+        queryClient.setQueryData<{ plants: Plant[] }>(["plants"], {
+          plants: prev.plants.map((p) =>
+            p.id === plant.id
+              ? {
+                  ...p,
+                  waterings: [
+                    { id: -Date.now(), wateredAt: new Date().toISOString(), note: null },
+                    ...p.waterings,
+                  ],
+                }
+              : p,
+          ),
+        });
+      }
+      return { prev };
+    },
     onSuccess: ({ id }, plant) => {
       if (undoTimer.current) clearTimeout(undoTimer.current);
       setUndo({ wateringId: id, name: plant.name });
       undoTimer.current = setTimeout(() => setUndo(null), 7000);
     },
-    onError: () => {},
+    onError: (_e, _plant, context) => {
+      if (context?.prev) queryClient.setQueryData(["plants"], context.prev);
+    },
     onSettled: invalidate,
   });
+
+  const startSplash = (plantId: number) => {
+    if (!frozenOrder.current) {
+      frozenOrder.current = plants.map((r) => r.plant.id);
+    }
+    splashSeq.current += 1;
+    const seq = splashSeq.current;
+    setSplashing((m) => new Map(m).set(plantId, seq));
+  };
+  const endSplash = (plantId: number) => {
+    setSplashing((m) => {
+      if (!m.has(plantId)) return m;
+      const next = new Map(m);
+      next.delete(plantId);
+      return next;
+    });
+  };
+  // Release the frozen order once the last splash settles, then reorder
+  // once, cleanly, with fresh data.
+  const wasSplashing = useRef(false);
+  useEffect(() => {
+    if (splashing.size > 0) {
+      wasSplashing.current = true;
+    } else if (wasSplashing.current) {
+      wasSplashing.current = false;
+      frozenOrder.current = null;
+      invalidate();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [splashing]);
 
   const undoWatering = useMutation({
     mutationFn: (id: number) => api.deleteWatering({ id }),
@@ -152,19 +395,6 @@ function PlantsApp() {
     onSettled: invalidate,
   });
 
-  const plants = useMemo(() => {
-    const rows = (query.data?.plants ?? []).map((p) => {
-      const last = p.waterings[0] ?? null;
-      return { plant: p, last, days: last ? daysSince(last.wateredAt, now) : null };
-    });
-    rows.sort((a, b) => {
-      if (!a.last && !b.last) return a.plant.name.localeCompare(b.plant.name);
-      if (!a.last) return -1;
-      if (!b.last) return 1;
-      return a.last.wateredAt.localeCompare(b.last.wateredAt);
-    });
-    return rows;
-  }, [query.data, now]);
 
   const open = query.data?.plants.find((p) => p.id === openId) ?? null;
 
@@ -281,13 +511,22 @@ function PlantsApp() {
               <button
                 type="button"
                 aria-label={`Water ${plant.name} now`}
-                onClick={() => water.mutate(plant)}
+                onClick={() => {
+                  startSplash(plant.id);
+                  water.mutate(plant);
+                }}
                 disabled={water.isPending}
-                className={`flex h-16 w-14 shrink-0 items-center justify-center transition-opacity ${
+                className={`relative flex h-16 w-14 shrink-0 items-center justify-center transition-opacity ${
                   days === 0 ? "opacity-100" : "opacity-80"
                 }`}
               >
                 <Droplet filled={days === 0} />
+                {splashing.has(plant.id) && (
+                  <SplashCanvas
+                    key={splashing.get(plant.id)}
+                    onDone={() => endSplash(plant.id)}
+                  />
+                )}
               </button>
             </li>
           ))}
