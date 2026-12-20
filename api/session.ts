@@ -1,5 +1,5 @@
-import { isAuthenticated, renewalCookie } from "../server/src/auth";
-import { json } from "../server/src/http";
+import { isAuthenticated, renewalCookie } from "../server/src/auth.js";
+import { json } from "../server/src/http.js";
 
 export async function GET(request: Request) {
   const authenticated = isAuthenticated(request);

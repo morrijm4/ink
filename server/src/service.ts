@@ -1,7 +1,7 @@
 import { asc, desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { ensureSchema, getDb } from "./db";
-import * as schema from "./schema";
+import { ensureSchema, getDb } from "./db.js";
+import * as schema from "./schema.js";
 
 const isoDate = z
   .string()

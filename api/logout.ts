@@ -1,5 +1,5 @@
-import { clearSessionCookie } from "../server/src/auth";
-import { json, requireAuth } from "../server/src/http";
+import { clearSessionCookie } from "../server/src/auth.js";
+import { json, requireAuth } from "../server/src/http.js";
 
 export async function POST(request: Request) {
   const denied = requireAuth(request);

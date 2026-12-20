@@ -1,4 +1,4 @@
-import { handleError, json, parseBody, requireAuth } from "../server/src/http";
+import { handleError, json, parseBody, requireAuth } from "../server/src/http.js";
 import {
   addWatering,
   addWateringInput,
@@ -8,7 +8,7 @@ import {
   updateWateringInput,
   waterNow,
   waterNowInput,
-} from "../server/src/service";
+} from "../server/src/service.js";
 
 /**
  * POST records a watering: with `wateredAt` it backfills an earlier

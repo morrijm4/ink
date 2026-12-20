@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { isAuthenticated } from "./auth";
-import { NotFoundError } from "./service";
+import { isAuthenticated } from "./auth.js";
+import { NotFoundError } from "./service.js";
 
 export function json(data: unknown, status = 200, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify(data), {

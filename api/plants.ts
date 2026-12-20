@@ -1,5 +1,5 @@
-import { renewalCookie } from "../server/src/auth";
-import { handleError, json, parseBody, requireAuth } from "../server/src/http";
+import { renewalCookie } from "../server/src/auth.js";
+import { handleError, json, parseBody, requireAuth } from "../server/src/http.js";
 import {
   addPlant,
   addPlantInput,
@@ -8,7 +8,7 @@ import {
   listPlants,
   updatePlant,
   updatePlantInput,
-} from "../server/src/service";
+} from "../server/src/service.js";
 
 export async function GET(request: Request) {
   const denied = requireAuth(request);

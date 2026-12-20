@@ -6,8 +6,8 @@ import {
   sessionCookie,
   sleep,
   verifyPassword,
-} from "../server/src/auth";
-import { json } from "../server/src/http";
+} from "../server/src/auth.js";
+import { json } from "../server/src/http.js";
 
 const loginInput = z.object({ password: z.string().min(1).max(1024) });
 
