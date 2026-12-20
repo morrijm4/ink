@@ -1094,11 +1094,6 @@ function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [splash, setSplash] = useState(0);
-  // Play the splash once on arrival; tapping the droplet replays it.
-  useEffect(() => {
-    const id = window.setTimeout(() => setSplash(1), 350);
-    return () => window.clearTimeout(id);
-  }, []);
 
   const login = useMutation({
     mutationFn: () => api.login(password),
