@@ -181,17 +181,39 @@ function PlantsApp() {
               type="button"
               onClick={() => lock.mutate()}
               disabled={lock.isPending}
-              className="px-2 py-2 text-[11px] font-medium tracking-[0.18em] text-[var(--dim)] uppercase"
+              aria-label="Lock"
+              className="flex h-12 w-10 items-center justify-center text-[var(--dim)]"
             >
-              Lock
+              <svg
+                width="16"
+                height="20"
+                viewBox="0 0 16 20"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+              >
+                <path d="M4 9V6a4 4 0 0 1 8 0v3" />
+                <rect x="2" y="9" width="12" height="9" />
+              </svg>
             </button>
             <button
               type="button"
               aria-label="Add plant"
               onClick={() => setAdding(true)}
-              className="-mr-3 flex h-12 w-12 items-center justify-center text-3xl font-light leading-none"
+              className="-mr-3 flex h-12 w-12 items-center justify-center"
             >
-              +
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 20 20"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+              >
+                <path d="M10 3v14M3 10h14" />
+              </svg>
             </button>
           </span>
         </div>
@@ -230,7 +252,7 @@ function PlantsApp() {
         )}
 
         <ul>
-          {plants.map(({ plant, last, days }, i) => (
+          {plants.map(({ plant, last, days }) => (
             <li key={plant.id} className="flex items-center border-b border-[var(--border)]">
               <button
                 type="button"
@@ -241,9 +263,7 @@ function PlantsApp() {
                 className="flex min-w-0 flex-1 items-center py-4 text-left"
               >
                 <span
-                  className={`w-28 shrink-0 text-[56px] leading-none tracking-[-0.04em] tabular-nums ${
-                    i === 0 ? "font-semibold" : "font-medium"
-                  }`}
+                  className="w-28 shrink-0 text-[56px] leading-none font-medium tracking-[-0.04em] tabular-nums"
                 >
                   {days ?? "—"}
                 </span>
