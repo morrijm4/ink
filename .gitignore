@@ -1,0 +1,10 @@
+node_modules/
+dist/
+client/dist/
+server/dist/
+*.tsbuildinfo*
+*.db-wal
+*.db-shm
+.env
+.env.*
+.bun-cache/
