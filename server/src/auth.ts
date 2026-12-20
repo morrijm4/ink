@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { argon2Verify } from "hash-wasm";
+import { ensureSchema, getClient } from "./db.js";
 
 /**
  * Password gate.
@@ -113,34 +114,80 @@ export async function verifyPassword(password: string): Promise<boolean> {
 }
 
 /**
- * Best-effort login throttling. Serverless instances are ephemeral, so
- * this in-memory counter only slows attempts hitting the same warm
- * instance; the artificial delay on every failure is the floor. For a
- * single-user app behind Argon2id this is proportionate — a shared
- * rate-limit store would be the upgrade if it ever matters.
+ * Shared login throttling, counted in the database so the escalating
+ * delay applies across every serverless instance and IP rotation:
+ * per-IP failures and a global counter both feed the delay (whichever
+ * is higher wins), capped at 8s so the owner is slowed, never locked
+ * out. Counters reset after 15 quiet minutes; success clears the
+ * caller's per-IP count. If the database is unreachable, fall back to
+ * the 750ms floor rather than blocking sign-in.
  */
-const failures = new Map<string, { count: number; last: number }>();
+const WINDOW_MS = 15 * 60 * 1000;
+const GLOBAL_KEY = "*";
 
-export function loginDelayMs(request: Request): number {
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-  const entry = failures.get(ip);
-  if (!entry || Date.now() - entry.last > 15 * 60 * 1000) return 750;
-  return Math.min(750 * 2 ** Math.min(entry.count, 4), 8000);
+function clientIp(request: Request): string {
+  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
 }
 
-export function recordLoginFailure(request: Request): void {
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-  const entry = failures.get(ip);
-  failures.set(ip, { count: (entry?.count ?? 0) + 1, last: Date.now() });
-  if (failures.size > 1000) failures.clear();
+function delayFor(failures: number): number {
+  // First failure: 750ms floor, doubling from there to an 8s cap.
+  return Math.min(750 * 2 ** Math.max(0, Math.min(failures - 1, 4)), 8000);
 }
 
-export function recordLoginSuccess(request: Request): void {
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-  failures.delete(ip);
+async function readFailures(ip: string): Promise<number> {
+  const res = await getClient().execute({
+    sql: "SELECT failures, last_failure_at FROM login_attempts WHERE ip IN (?, ?)",
+    args: [ip, GLOBAL_KEY],
+  });
+  let worst = 0;
+  for (const row of res.rows) {
+    if (Date.now() - Number(row.last_failure_at) <= WINDOW_MS) {
+      worst = Math.max(worst, Number(row.failures));
+    }
+  }
+  return worst;
+}
+
+export async function loginDelayMs(request: Request): Promise<number> {
+  try {
+    await ensureSchema();
+    return delayFor(await readFailures(clientIp(request)));
+  } catch {
+    return 750;
+  }
+}
+
+async function bump(ip: string): Promise<void> {
+  const now = Date.now();
+  await getClient().execute({
+    sql: `INSERT INTO login_attempts (ip, failures, last_failure_at) VALUES (?, 1, ?)
+          ON CONFLICT(ip) DO UPDATE SET
+            failures = CASE WHEN ? - last_failure_at > ${WINDOW_MS} THEN 1 ELSE failures + 1 END,
+            last_failure_at = ?`,
+    args: [ip, now, now, now],
+  });
+}
+
+export async function recordLoginFailure(request: Request): Promise<void> {
+  try {
+    await ensureSchema();
+    await bump(clientIp(request));
+    await bump(GLOBAL_KEY);
+  } catch {
+    // Throttling is best-effort; never block the response on it.
+  }
+}
+
+export async function recordLoginSuccess(request: Request): Promise<void> {
+  try {
+    await ensureSchema();
+    await getClient().execute({
+      sql: "DELETE FROM login_attempts WHERE ip = ?",
+      args: [clientIp(request)],
+    });
+  } catch {
+    // As above.
+  }
 }
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

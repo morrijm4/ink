@@ -23,6 +23,11 @@ function makeClient(): Client {
   return createClient({ url: `file:${path}` });
 }
 
+export function getClient(): Client {
+  getDb();
+  return client!;
+}
+
 export function getDb(): Db {
   if (!db) {
     client = makeClient();
@@ -62,6 +67,11 @@ export function ensureSchema(): Promise<void> {
           watered_at INTEGER NOT NULL,
           note TEXT,
           created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS login_attempts (
+          ip TEXT PRIMARY KEY,
+          failures INTEGER NOT NULL,
+          last_failure_at INTEGER NOT NULL
         );
         DROP TABLE IF EXISTS meta;
       `);

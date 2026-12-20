@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   try {
     password = loginInput.parse(await request.json()).password;
   } catch {
-    await sleep(loginDelayMs(request));
+    await sleep(await loginDelayMs(request));
     return json({ error: "Couldn't sign in." }, 401);
   }
 
@@ -37,17 +37,17 @@ export async function POST(request: Request) {
     ok = await verifyPassword(password);
   } catch (err) {
     console.error(err);
-    await sleep(loginDelayMs(request));
+    await sleep(await loginDelayMs(request));
     return json({ error: "Couldn't sign in." }, 500);
   }
 
   if (!ok) {
-    recordLoginFailure(request);
-    await sleep(loginDelayMs(request));
+    await recordLoginFailure(request);
+    await sleep(await loginDelayMs(request));
     // Generic error: no hint about what was wrong.
     return json({ error: "Couldn't sign in." }, 401);
   }
 
-  recordLoginSuccess(request);
+  await recordLoginSuccess(request);
   return json({ ok: true }, 200, { "set-cookie": sessionCookie(request) });
 }
