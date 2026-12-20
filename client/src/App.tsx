@@ -86,7 +86,7 @@ const easeOut = cubicBezier(0.22, 1, 0.36, 1);
  * Android: navigator.vibrate. iOS Safari has no vibrate API, but toggling
  * a switch-styled checkbox produces a system haptic tick (iOS 17.4+);
  * unofficial and may stop working, so failures are silent. */
-let hapticSwitch: HTMLInputElement | null = null;
+let hapticLabel: HTMLLabelElement | null = null;
 function hapticTick() {
   try {
     if (typeof navigator !== "undefined" && "vibrate" in navigator) {
@@ -95,18 +95,22 @@ function hapticTick() {
       window.setTimeout(() => navigator.vibrate(25), SPLASH_MS * 0.42);
       return;
     }
-    if (!hapticSwitch) {
-      const label = document.createElement("label");
-      label.setAttribute("aria-hidden", "true");
-      label.style.cssText =
-        "position:fixed;opacity:0;pointer-events:none;width:0;height:0;overflow:hidden";
-      hapticSwitch = document.createElement("input");
-      hapticSwitch.type = "checkbox";
-      hapticSwitch.setAttribute("switch", "");
-      label.appendChild(hapticSwitch);
-      document.body.appendChild(label);
+    if (!hapticLabel) {
+      // The switch must stay rendered (not display:none / zero-size) for
+      // iOS to fire the haptic; keep it invisible but laid out, and click
+      // the label rather than the input itself.
+      hapticLabel = document.createElement("label");
+      hapticLabel.setAttribute("aria-hidden", "true");
+      hapticLabel.style.cssText =
+        "position:fixed;left:0;bottom:0;opacity:0;pointer-events:none;z-index:-1";
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.setAttribute("switch", "");
+      input.tabIndex = -1;
+      hapticLabel.appendChild(input);
+      document.body.appendChild(hapticLabel);
     }
-    hapticSwitch.click();
+    hapticLabel.click();
   } catch {
     // No haptics available; watering proceeds as normal.
   }
