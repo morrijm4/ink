@@ -1094,6 +1094,7 @@ function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [splash, setSplash] = useState(0);
+  const [tapped, setTapped] = useState(false);
 
   const login = useMutation({
     mutationFn: () => api.login(password),
@@ -1111,11 +1112,14 @@ function Login() {
         <div className="flex items-center justify-between">
           <p className="text-[11px] font-medium tracking-[0.18em] uppercase">Ink</p>
           <SplashDropletButton
-            filled={false}
+            filled={tapped}
             label="Play droplet animation"
             splashKey={splash}
             onSplashDone={() => setSplash(0)}
-            onTap={() => setSplash((n) => n + 1)}
+            onTap={() => {
+              setTapped(true);
+              setSplash((n) => n + 1);
+            }}
             className="-mr-3"
           />
         </div>
